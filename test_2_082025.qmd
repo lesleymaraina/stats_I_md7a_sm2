@@ -1,0 +1,621 @@
+
+---
+title: "Categorical Data Analysis: From Frequency Tables to Exact Statistical Inference"
+subtitle: "From Biomedical Observations to Statistical Evidence"
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    #incremental: true
+    chalkboard: true
+    transition: fade
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+set.seed(29)
+
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(broom)
+  library(scales)
+})
+
+theme_set(theme_minimal(base_size = 18))
+```
+
+### How categorical tables arise in biomedical data analysis
+<div style="font-size:0.5em">
+Biomedical datasets often contain categorical variables describing classification or state membership.
+
+Examples:
+
+- Tumor subtype (Luminal A, Luminal B, HER2, Triple-negative)
+- Mutation consequence (missense, nonsense, frameshift)
+- Treatment assignment (Control, Drug)
+- Clinical outcome (Response, No response)
+- Adverse event grade (Grade 0–4)
+
+Each patient, sample, or variant belongs to exactly one category.
+
+The first statistical task is to summarize how observations are distributed across categories.
+
+This summary takes the form of a **frequency table**.
+</div>
+---
+
+### Background: One-way table
+<div style="font-size:0.7em">
+- **one-way table**: table that displays the frequency (count) of observations for each category of a single categorical variable
+- one-way table answers questions about the distribution of a single categorical variable
+
+Questions might include:
+
+- how frequently categories occur
+- whether frequencies match expected values
+- how a population is composed
+
+One-way table estimates the marginal probabilities: $P(Y=i)$ where Y is a categorical biomedical variable
+
+</div>
+
+---
+
+### Background: One-way table
+<div style="font-size:0.5em">
+- categorical one-way table represents the frequencies - $O_{i}$ - of a variable across $k$ categories
+
+**Mathematical representation**:
+
+- categorical variable Y with k distinct values:
+
+$$
+Y \in \{1,2,\dots,k\}
+$$
+
+- one-way table contains counts
+- where $O_i$ is the number of observations in category $i$s
+
+$$
+O_1, O_2, \dots, O_k
+$$
+
+- indicator function represents the observed frequency of counts:
+
+$$
+O_i = \sum_{j=1}^{n} I(Y_j = i)
+$$
+
+- sum of the observed counts equals the total sample size:
+
+$$
+n = \sum_{i=1}^{k} O_i
+$$
+</div>
+
+---
+
+### One-way table : Mathematical representation
+<div style="font-size:0.65em">
+
+
+- counts follow a multinomial distribution
+- each observation has probability of belonging to category $i$:
+
+$$
+p_i=P(Y=i)
+$$
+
+- vector of counts follows a multinomial distribution where each observation independently falls into category $i$ with probability $p_i$:
+
+$$
+(O_1,O_2,…,O_k)∼Multinomial(n,p_1,p_2,…,p_k)
+$$
+</div>
+
+---
+
+### Example: One-way table
+<div style="font-size:0.65em">
+
+- Patient dataset:
+
+  - row: patient
+  - subtype: tumor subtype
+
+- Research question:
+
+  - What is the distribution of tumor subtypes in this patient population?
+
+```{r, echo=FALSE}
+n <- 200
+
+tumor <- tibble(
+  subtype = sample(
+    c("Luminal A", "Luminal B", "HER2", "Triple-negative"),
+    size = n,
+    replace = TRUE,
+    prob = c(0.45, 0.25, 0.15, 0.15)
+  )
+)
+```
+
+```{r}
+head(tumor)
+```
+
+</div>
+---
+
+### Example: One-way table
+<div style="font-size:0.5em">
+
+- Research question:
+
+  - What is the distribution of tumor subtypes in this patient population?
+  
+- Estimates of population probailities:
+
+$$
+\hat{p}_i​=\frac{O_i}{n}
+$$
+
+Example
+
+$$
+\hat{p} (Luminal B)=\frac{47}{200}=0.235
+$$
+
+
+```{r}
+one_way <- tumor |>
+  count(subtype, name = "count") |>
+  mutate(proportion = count / sum(count))
+
+one_way
+```
+
+
+Interpretation:
+
+- Luminal A is the most common subtype
+- Luminal B is the second most common
+- HER2 and triple-negative are less common
+</div>
+---
+
+### Plotting One-way table resuls
+<div style="font-size:0.5em">
+```{r}
+#| fig-width: 5
+#| fig-height: 3
+#| out-width: "50%"
+one_way |>
+ggplot(aes(x = fct_reorder(subtype, count), y = count)) +
+geom_col() +
+labs(
+x = "Tumor subtype",
+y = "Number of patients",
+title = "One-way table: \n tumor subtype distribution"
+) +
+  theme(
+    plot.title = element_text(size = 15),
+    axis.title.x = element_text(size = 10),
+    axis.title.y = element_text(size = 10),
+    axis.text.x = element_text(size = 8),
+  axis.text.y = element_text(size = 8)
+  )
+```
+</div>
+---
+
+
+### Chi-square goodness-of-fit test
+<div style="font-size:0.65em">
+
+- test to determine whether deviations between observed and expected counts are larger than expected from random sampling variability alone
+- goodness-of-fit test evaluates whether the observed distribution is consistent with a hypothesized probability model
+- test compares compare $O_{i}$ to the expected frequencies $E_{i}$ using the `Pearson Chi-squared statistic`:
+
+$$
+\chi ^{2}=\sum _{i=1}^{k}\frac{(O_{i}-E_{i})^{2}}{E_{i}}
+$$
+
+
+
+</div>
+---
+
+### Goodness-of-fit example question
+<div style="font-size:0.5em">
+
+**Example question**:
+
+Are the tumor subtype frequencies in this patient cohort consistent with the known population subtype distribution?
+
+**If the test rejects**:
+
+If the test rejects the null hypothesis, the tumor subtype frequencies in this patient cohort differ from the known population subtype distribution beyond what would be expected from random sampling variability..
+</div>
+---
+
+### Code example: goodness-of-fit test
+<div style="font-size:0.5em">
+```{r}
+observed <- one_way$proportion
+
+expected_probs <- c(0.40, 0.30, 0.15, 0.15)
+
+chisq.test(observed, p = expected_probs)
+```
+
+- chi-square goodness-of-fit test does not reject the null hypothesis
+
+$$
+p=0.946≫0.05
+$$
+
+- observed differences between your cohort and the population distribution are extremely small relative to what would be expected from ordinary sampling variability
+- tumor subtype frequencies observed in this patient cohort are statistically consistent with the known population subtype distribution $\rightarrow$ tumors commonly found in patient populations of a certain age group
+
+</div>
+---
+
+### Background: Two-way table [contingency table]
+<div style="font-size:0.7em">
+
+- **two-way table**: displays counts for combinations of two categorical variables
+- two-way table [contingency table]: structured summary that shows the joint distribution of two categorical variables
+
+Answers:
+
+How are observations distributed across combinations of two categorical variables?
+
+Example Variables:
+
+- Treatment (Control, Drug)
+- Outcome (Response, No response)
+
+Cell counts:
+
+$$
+O_{ij}
+$$
+
+represent the number of observations in category i of variable A and category j of variable B
+</div>
+---
+
+
+### Background: Two-way table [contingency table]
+<div style="font-size:0.7em">
+
+
+Example: Given tumor subtype and treatment group:
+
+Tumor subtype:
+
+- Luminal
+- HER2
+- Basal
+- Normal-like
+
+Treatment group:
+
+- Drug
+- Control
+
+</div>
+---
+
+
+### Background: Two-way table [contingency table]
+<div style="font-size:0.7em">
+
+Goal: evaluate relationships between categorical variables: tumor subtype vs treatment group
+
+```{r, echo=FALSE}
+# Create contingency table data frame
+two_way_table <- tibble(
+  `Tumor subtype` = c("Luminal", "HER2", "Basal", "Normal-like", "Total"),
+  Drug            = c(42, 25, 18, 15, 100),
+  Control         = c(38, 27, 20, 15, 100),
+  Total           = c(80, 52, 38, 30, 200)
+)
+
+```
+
+```{r}
+two_way_table
+```
+
+
+- each cell represents number of patients in subtype *i* and treatment group *j*
+
+
+
+</div>
+---
+
+### Two-way table
+<div style="font-size:0.5em">
+
+
+- show each joint category combination and its count
+- rationale: allows statistical tests, models, and visualizations to operate on the joint distribution of categorical variables
+
+```{r, echo = FALSE}
+library(tidyverse)
+
+clinical <- tibble(
+  treatment = sample(c("Control", "Drug"), 240, replace = TRUE),
+  response  = sample(c("Response", "No response"), 240, replace = TRUE)
+)
+
+two_way <- two_way_table |>
+  
+  # Remove totals (not individual cells)
+  filter(`Tumor subtype` != "Total") |>
+  select(`Tumor subtype`, Drug, Control) |>
+  
+  # Convert wide table into long contingency format
+  pivot_longer(
+    cols = c(Drug, Control),
+    names_to = "treatment",
+    values_to = "n"
+  ) |>
+  
+  # Match naming convention
+  rename(response = `Tumor subtype`) |>
+  
+  arrange(response, treatment)
+
+```
+
+
+```{r}
+two_way
+```
+
+</div>
+---
+
+### Two-way table
+<div style="font-size:0.6em">
+
+Pearson chi-square test of independence
+
+```r
+chisq.test()
+```
+
+**Research question**:
+
+Are tumor subtype and treatment assignment statistically independent?
+
+Evaluate the hypotheses:
+
+$H_0$: Tumor subtype is independent of treatment
+
+$H_A$: Tumor subtype distribution differs between treatments
+
+under the null hypothesis:
+
+$$
+H_0:P(Y=i∣X=Drug)=P(Y=i∣X=Control)
+$$
+where:
+
+Y= tumor subtype 
+
+X = treatment
+
+
+
+
+</div>
+---
+
+### Two-way table
+<div style="font-size:0.6em">
+
+
+
+```{r, echo = FALSE}
+library(tidyverse)
+library(tibble)   
+
+table_matrix <- two_way_table |>
+  # keep only the 4 subtypes and the 2 treatment columns
+  filter(`Tumor subtype` != "Total") |>
+  select(`Tumor subtype`, Drug, Control) |>
+  
+  # wide -> long (creates: subtype, treatment, n)
+  pivot_longer(
+    cols = c(Drug, Control),
+    names_to = "treatment",
+    values_to = "n"
+  ) |>
+  rename(response = `Tumor subtype`) |>
+  
+  # now mimic your original pipeline
+  pivot_wider(names_from = response, values_from = n) |>
+  column_to_rownames("treatment") |>
+  as.matrix()
+
+```
+
+
+```{r}
+chisq.test(table_matrix)
+```
+
+
+
+Interpretation:
+
+- no subtype enrichment in the Drug group
+- no subtype depletion in the Control group
+- no systematic imbalance between groups
+
+$$
+P(subtype∣Drug)=P(subtype∣Control)
+$$
+
+</div>
+---
+
+
+## Limitation of chi-square approximation
+
+- chi-square test assumption: 
+  
+  - expected counts are sufficiently large
+  - sampling distribution of the statistic is approximately chi-square
+
+- when sample sizes are small: approximation may not accurately represent the true sampling distribution
+
+---
+
+### Background: Fisher's Exact Test
+<div style="font-size:0.6em">
+- `Fisher’s exact test`: evaluates independence in a contingency table by computing the exact probability of observing the data under the null hypothesis
+
+The null hypothesis:
+
+$$
+H_0: X \perp Y
+$$
+
+- under the null hypothesis counts follow a hypergeometric distribution
+- Fisher’s exact test computes the probability of observing the contingency table under independence using the hypergeometric distribution [true sampling distribution] instead of the sampling distribution of contingency tables used in the Chi-square test
+
+</div>
+
+--- 
+
+### Fisher's Exact Test Use Cases
+<div style="font-size:0.6em">
+- sample sizes are small
+- expected counts are less than 5
+- exact inference is required
+- Note: as sample size increases both the Chi-square test of independence and Fisher's exact test converge to the same conclusion
+
+</div>
+
+---
+
+### Fisher's Exact Test: Example
+<div style="font-size:0.6em">
+
+**Research Question**:
+
+In patients with a rare cancer, is TP53 mutation status associated with 1-year survival?
+
+**Rare Cancer Cohort**
+
+| TP53 status | Alive | Deceased | Total |
+|------------:|------:|---------:|------:|
+| Mutated     | 2     | 6        | 8     |
+| Wildtype    | 8     | 4        | 12    |
+| Total       | 10    | 10       | 20    |
+
+`Note`: some expected counts are below 5 → Fisher’s exact test 
+
+</div>
+
+---
+
+### Fisher's Exact Test: Example
+<div style="font-size:0.6em">
+
+
+**Implementation**
+
+- generate simulated data
+- generate contingency table from simulated data
+
+```{r, echo=FALSE}
+library(tidyverse)
+library(tibble)
+
+# Rare cancer cohort with survival outcome
+rare_cancer <- tibble(
+  tp53_status = c(rep("Mutated", 8), rep("Wildtype", 12)),
+  survival_1yr = c(
+    rep("Alive", 2), rep("Deceased", 6),
+    rep("Alive", 8), rep("Deceased", 4)
+  )
+)
+
+# Create contingency table
+tab <- rare_cancer |>
+  count(tp53_status, survival_1yr) |>
+  pivot_wider(names_from = survival_1yr, values_from = n)
+
+```
+
+
+```{r}
+tab
+```
+
+
+</div>
+
+---
+
+
+### Fisher's Exact Test: Example
+<div style="font-size:0.6em">
+
+**Implementation**
+
+- convert data to matrix format
+- compare results between Pearson chi-square test and Fisher's exact test
+
+```{r, echo=FALSE}
+# Convert to matrix
+table_matrix <- tab |>
+  column_to_rownames("tp53_status") |>
+  as.matrix()
+
+table_matrix
+```
+
+
+```{r}
+# Expected counts under independence
+chisq.test(table_matrix, correct = FALSE)
+
+# Fisher’s exact test
+fisher.test(table_matrix)
+```
+</div>
+
+---
+
+### Fisher's Exact Test: Example
+<div style="font-size:0.6em">
+
+```{r}
+# Expected counts under independence
+chisq.test(table_matrix, correct = FALSE)
+
+# Fisher’s exact test
+fisher.test(table_matrix)
+```
+
+Interpretation:
+
+- chi-square test gives a p-value of 0.0679:  possible association but conclusion relies on assumptions regarding sample size to hold
+- Fisher's exact test: gives a larger p-value of 0.1698, indicating that the observed survival difference is consistent with random sampling variability and there's no statistical significant difference between the two groups
+</div>
+
+
